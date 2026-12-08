@@ -3,15 +3,17 @@ pipeline {
     agent any
 
     environment {
-        AWS_REGION = 'us-east-1'
+        AWS_REGION     = 'us-east-1'
         AWS_ACCOUNT_ID = '292718261051'
-        ECR_REPO = 'hello-world'
-        EKS_CLUSTER = 'game1'
-        IMAGE_TAG = "${GIT_COMMIT}"
+        ECR_REPO       = 'hello-world'
+        EKS_CLUSTER    = 'game1'
+        IMAGE_TAG      = "${BUILD_NUMBER}"
+        ECR_URL        = "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
     }
 
     stages {
 
+        // Stage 1: Git Checkout
         stage('Git Checkout') {
             steps {
                 git branch: 'master',
@@ -19,17 +21,20 @@ pipeline {
             }
         }
 
-
+        // Stage 2: Docker Build
         stage('Docker Build') {
             steps {
                 sh '''
-                docker build -t $ECR_REPO:$IMAGE_TAG \
-                  -f Dockerfile .
+                    echo "Building Docker image..."
+
+                    docker build \
+                        -t $ECR_REPO:$IMAGE_TAG \
+                        -f Dockerfile .
                 '''
             }
         }
 
-
+        // Stage 3: Push Image to AWS ECR
         stage('Push Image to ECR') {
             steps {
                 withAWS(
@@ -37,44 +42,77 @@ pipeline {
                     region: "${AWS_REGION}"
                 ) {
                     sh '''
-                    aws ecr get-login-password \
-                    --region $AWS_REGION |
-                    docker login --username AWS \
-                    --password-stdin \
-                    $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com
+                        echo "Logging in to AWS ECR..."
 
-                    docker tag $ECR_REPO:$IMAGE_TAG \
-                    $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPO:$IMAGE_TAG
+                        aws ecr get-login-password \
+                            --region $AWS_REGION | \
+                            docker login \
+                                --username AWS \
+                                --password-stdin $ECR_URL
 
-                    docker push \
-                    $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPO:$IMAGE_TAG
+                        echo "Tagging Docker image..."
+
+                        docker tag \
+                            $ECR_REPO:$IMAGE_TAG \
+                            $ECR_URL/$ECR_REPO:$IMAGE_TAG
+
+                        echo "Pushing Docker image to ECR..."
+
+                        docker push \
+                            $ECR_URL/$ECR_REPO:$IMAGE_TAG
                     '''
                 }
             }
         }
 
+        // Stage 4: Deploy Application to EKS
         stage('Deploy to EKS') {
             steps {
-                sh '''
-                aws eks update-kubeconfig \
-                  --region $AWS_REGION \
-                  --name $EKS_CLUSTER
+                withAWS(
+                    credentials: 'aws-creds',
+                    region: "${AWS_REGION}"
+                ) {
+                    sh '''
+                        echo "Checking AWS identity..."
 
-                kubectl set image devops-app \
-                  devops-app=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPO:$IMAGE_TAG
+                        aws sts get-caller-identity
 
-                kubectl rollout status devops-app
-                '''
+                        echo "Connecting to EKS cluster..."
+
+                        aws eks update-kubeconfig \
+                            --region $AWS_REGION \
+                            --name $EKS_CLUSTER
+
+                        echo "Checking EKS nodes..."
+
+                        kubectl get nodes
+
+                        echo "Updating Kubernetes deployment..."
+
+                        kubectl set image deployment/devops-app \
+                            devops-app=$ECR_URL/$ECR_REPO:$IMAGE_TAG
+
+                        echo "Checking deployment rollout..."
+
+                        kubectl rollout status deployment/devops-app
+                    '''
+                }
             }
         }
     }
 
+    // Post Build Actions
     post {
         success {
-            echo 'Application deployed successfully!'
+            echo 'Application deployed successfully to EKS!'
         }
+
         failure {
             echo 'CI/CD pipeline failed!'
+        }
+
+        always {
+            echo 'Jenkins pipeline execution completed.'
         }
     }
 }
