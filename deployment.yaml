@@ -1,8 +1,10 @@
 
 apiVersion: apps/v1
 kind: Deployment
+
 metadata:
   name: devops-app
+
 spec:
   replicas: 2
 
@@ -18,15 +20,16 @@ spec:
     spec:
       containers:
         - name: devops-app
-          image: YOUR_ECR_IMAGE_URI:latest
+          image: 292718261051.dkr.ecr.us-east-1.amazonaws.com/hello-world:7
 
           ports:
-            - containerPort: 5000
+            - containerPort: 80
 
           resources:
             requests:
               cpu: "100m"
               memory: "128Mi"
+
             limits:
               cpu: "500m"
               memory: "512Mi"
