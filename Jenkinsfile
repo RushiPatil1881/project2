@@ -60,10 +60,10 @@ pipeline {
                   --region $AWS_REGION \
                   --name $EKS_CLUSTER
 
-                kubectl set image deployment/devops-app \
+                kubectl set image devops-app \
                   devops-app=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPO:$IMAGE_TAG
 
-                kubectl rollout status deployment/devops-app
+                kubectl rollout status devops-app
                 '''
             }
         }
