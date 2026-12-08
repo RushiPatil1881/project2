@@ -86,6 +86,7 @@ pipeline {
 
                         echo "Creating or updating Kubernetes deployment..."
                         kubectl apply -f deployment.yaml
+			kubectl apply -f service.yaml
 
                         echo "Updating application image..."
                         kubectl set image deployment/devops-app \
