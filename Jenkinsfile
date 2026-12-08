@@ -65,7 +65,7 @@ pipeline {
             }
         }
 
-        // Stage 4: Deploy Application to EKS
+        // Stage 4: Deploy to EKS
         stage('Deploy to EKS') {
             steps {
                 withAWS(
@@ -74,27 +74,34 @@ pipeline {
                 ) {
                     sh '''
                         echo "Checking AWS identity..."
-
                         aws sts get-caller-identity
 
-                        echo "Connecting to EKS cluster..."
-
+                        echo "Connecting to EKS..."
                         aws eks update-kubeconfig \
                             --region $AWS_REGION \
                             --name $EKS_CLUSTER
 
                         echo "Checking EKS nodes..."
-
                         kubectl get nodes
 
-                        echo "Updating Kubernetes deployment..."
+                        echo "Creating or updating Kubernetes deployment..."
+                        kubectl apply -f deployment.yaml
 
+                        echo "Updating application image..."
                         kubectl set image deployment/devops-app \
                             devops-app=$ECR_URL/$ECR_REPO:$IMAGE_TAG
 
-                        echo "Checking deployment rollout..."
+                        echo "Waiting for deployment rollout..."
+                        kubectl rollout status deployment/devops-app \
+                            --timeout=300s
 
-                        kubectl rollout status deployment/devops-app
+                        echo "Checking deployments..."
+                        kubectl get deployments
+
+                        echo "Checking pods..."
+                        kubectl get pods -o wide
+
+                        echo "EKS deployment completed successfully!"
                     '''
                 }
             }
